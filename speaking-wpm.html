@@ -256,7 +256,26 @@ $("mode").textContent=location.protocol==="file:"
   :"Press Start. Chrome asks for the microphone, then a 3-2-1 countdown starts the clock.";
 renderPresets();renderHist();
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-let rec=null,mr=null,chunks=[],stream=null,cbP=null,cbF=null,want=false,audioURL=null,useTrack=true;
+// Chrome on Android lets only one thing use the mic: if the page records, speech recognition hears
+// nothing. So on Android (when live transcript exists) the page skips recording. Handing a mic track
+// to speech recognition isn't supported there either.
+const ANDROID=/Android/i.test(navigator.userAgent), RECORD=!(ANDROID&&SR);
+let rec=null,mr=null,chunks=[],stream=null,cbP=null,cbF=null,want=false,audioURL=null,useTrack=RECORD,sess="";
+// Rebuilds the current recognition session's text from all its results. Android Chrome can repeat
+// earlier text inside later results and send zero-confidence copies marked final; both are dropped
+// here so words aren't counted twice. Desktop results pass through unchanged.
+function sessionText(results){
+  let acc="";
+  for(let i=0;i<results.length;i++){
+    const r=results[i],t=(r[0].transcript||"").trim();
+    if(!t||(ANDROID&&r.isFinal&&r[0].confidence===0))continue;
+    const a=acc.toLowerCase(),l=t.toLowerCase();
+    if(ANDROID&&acc&&l.startsWith(a))acc=t;          // later result repeats everything so far
+    else if(ANDROID&&acc&&a.endsWith(l))continue;    // exact repeat of the tail
+    else acc=acc?acc+" "+t:t;
+  }
+  return acc;
+}
 // Newer Chrome lets speech recognition listen to a track the page already has, which can spare
 // a second mic prompt. Older browsers ignore the argument; if it is refused, start it the old way.
 function startRec(){
@@ -275,36 +294,42 @@ dict={
     // Gets the mic and starts speech recognition (so it is warm by the end of the countdown).
     // The recorder waits for begin(), so the recording starts with the clock.
     // The mic stays open until the tab closes, so Chrome only asks for it on the first run.
-    if(!stream||!stream.getAudioTracks().some(t=>t.readyState==="live"))
-      stream=await navigator.mediaDevices.getUserMedia({audio:true});
-    chunks=[];mr=new MediaRecorder(stream);mr.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+    mr=null;
+    if(RECORD){
+      if(!stream||!stream.getAudioTracks().some(t=>t.readyState==="live"))
+        stream=await navigator.mediaDevices.getUserMedia({audio:true});
+      chunks=[];mr=new MediaRecorder(stream);mr.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+    }
     if(SR){
-      want=true;rec=new SR();rec.continuous=true;rec.interimResults=true;rec.lang=navigator.language||"en-US";
-      rec.onresult=e=>{let p="";for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal)cbF&&cbF({text:r[0].transcript});else p+=r[0].transcript}cbP&&cbP({text:p})};
+      want=true;sess="";rec=new SR();rec.continuous=true;rec.interimResults=true;rec.lang=navigator.language||"en-US";
+      // The session's text so far is the "partial"; when a session ends it is committed as final,
+      // and the next session (auto-restart after a pause) starts fresh.
+      rec.onresult=e=>{sess=sessionText(e.results);cbP&&cbP({text:sess})};
       rec.onerror=e=>{if(e.error==="no-speech"||e.error==="aborted")return;
         if(useTrack){useTrack=false;return} // onend restarts it without the track
-        {want=false;$("mode").textContent="Live transcript stopped ("+e.error+"). Recording continues; tap your last word at the end."}};
-      rec.onend=()=>{if(want)startRec()};
+        want=false;$("mode").textContent="Live transcript stopped ("+e.error+")."+(RECORD?" Recording continues;":"")+" Tap your last word at the end."};
+      rec.onend=()=>{if(sess){cbF&&cbF({text:sess});sess=""}if(want)startRec()};
       startRec();
     }
   },
   begin(){if(mr&&mr.state==="inactive")mr.start()},
   cancel(){
     want=false;
-    if(rec){rec.onresult=null;try{rec.abort()}catch(e){}}
+    if(rec){rec.onresult=null;rec.onend=null;try{rec.abort()}catch(e){}}sess="";
     if(mr&&mr.state!=="inactive"){mr.onstop=null;try{mr.stop()}catch(e){}}
   },
   stop(){
     want=false;
     return new Promise(res=>{
       if(rec)try{rec.stop()}catch(e){}
-      if(!mr||mr.state==="inactive"){res();return}
+      if(!mr||mr.state==="inactive"){setTimeout(res,700);return} // still wait for the last results
       mr.onstop=()=>{showAudio(new Blob(chunks,{type:mr.mimeType||"audio/webm"}));setTimeout(res,700)};
       mr.stop();
     });
   }
 };
 if(!SR)$("mode").textContent="This browser records audio but has no live transcript. When time is up, tap the last word you read.";
+else if(!RECORD)$("mode").textContent="On Android the recording is off, so the live transcript can use the microphone. Press Start, allow the mic, then read after the countdown.";
 // Feed recognition results into the transcript. `listening` stays true through finish()'s
 // short wait for trailing results, then goes false so late results can't change a finished run.
 dict.onPartial(r=>{if(!listening)return;partial=r.text;align()});
