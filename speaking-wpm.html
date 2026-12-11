@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Speaking rate test</title>
+<meta name="x-search" content="A one-minute speaking rate test. Read a provided paragraph aloud while a 60-second timer runs; live dictation follows along, highlights the words you have read, and the page reports your words per minute. Works like a teleprompter with an on-air light and keeps a history of past runs.">
+<!-- Standalone version: open this file directly in Chrome. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, focused coach; clear instructions, one big number.
+   IDEA: a broadcast studio teleprompter with an ON AIR light.
+   PICTURE: the script itself, words lighting up as you read, beside a big countdown dial.
+   COLOUR and TYPE: white studio, ink, on-air red accent, soft blush support; Archivo for figures, Atkinson Hyperlegible to read.
+   LAYOUT: modest title, then prompter + dial side by side, results and history below; stacks under 760px. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121014);--ink:light-dark(#17141a,#f3eef0);--mute:light-dark(#6b6470,#a69ca8);--red:light-dark(#e0342a,#ff5a4e);--blush:light-dark(#fdeceb,#2a1a1c);--line:light-dark(#ebe4e6,#2c262d);--card:light-dark(#faf7f7,#1a171c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Atkinson Hyperlegible",system-ui,sans-serif;overflow-x:clip}
+h1,h2,.num{font-family:Archivo,system-ui,sans-serif}
+.band{padding:clamp(20px,3.5vw,48px) max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+button,select,textarea{font:inherit}
+button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 18px;cursor:pointer;font-weight:700}
+button:focus-visible,select:focus-visible,textarea:focus-visible,.w:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-end;justify-content:space-between;padding-bottom:0}
+h1{font-size:clamp(30px,4.5vw,44px);line-height:1.05;margin:0;font-weight:800;text-wrap:balance}
+.sub{margin:6px 0 0;color:var(--mute);max-width:60ch}
+.air{display:inline-flex;align-items:center;gap:8px;font:700 14px Archivo,sans-serif;letter-spacing:.02em;padding:8px 14px;border-radius:8px;border:2px solid var(--line);color:var(--mute)}
+.air i{width:10px;height:10px;border-radius:50%;background:var(--line)}
+.air.on{border-color:var(--red);color:var(--red);background:var(--blush)}
+.air.on i{background:var(--red);animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.25}}
+</style>
+<header class="band top"><div class="wrap" style="width:100%;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-end;justify-content:space-between">
+  <div><h1>Speaking rate test</h1><p class="sub">Press start and read the script aloud at your normal pace. The clock runs for one minute and the page counts your words per minute.</p></div>
+  <div class="air" id="air"><i></i><span id="airT">Off air</span></div>
+</div></header>
+
+<style>
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:28px;align-items:start}
+.prompter{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:clamp(18px,3vw,34px);max-height:62vh;overflow-y:auto}
+.script{font-size:clamp(19px,2.1vw,23px);line-height:1.75;margin:0}
+.w{border-radius:5px;padding:1px 1px;transition:background .15s,color .15s;cursor:default}
+.w.done{color:var(--mute)}
+.w.cur{background:var(--red);color:#fff}
+.pick .w{cursor:pointer}.pick .w:hover{background:var(--blush);outline:1px solid var(--red)}
+.w.end{background:var(--ink);color:var(--bg)}
+.side{display:grid;gap:16px;position:sticky;top:16px}
+.dial{position:relative;aspect-ratio:1;max-width:260px;width:100%;margin:0 auto}
+.dial svg{width:100%;height:100%;transform:rotate(-90deg)}
+.dial .c{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
+.dial .num{font-size:64px;font-weight:800;line-height:1}
+.dial small{color:var(--mute);font-size:14px}
+.dial .num.cd{color:var(--red);animation:pop 1s infinite}
+@keyframes pop{0%{transform:scale(1.25);opacity:.4}20%{transform:scale(1);opacity:1}}
+.go{background:var(--red);border-color:var(--red);color:#fff;font-size:18px;min-height:54px;width:100%}
+.ctrl{display:grid;gap:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1}
+select{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px;font-size:16px;width:100%}
+.note{font-size:14px;color:var(--mute);margin:0}
+.live{font-size:14px;color:var(--mute);min-height:2.6em;border-left:3px solid var(--line);padding-left:10px;margin:0;overflow-wrap:anywhere}
+textarea{width:100%;min-height:150px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:12px;font-size:16px}
+@media(max-width:760px){.stage{grid-template-columns:minmax(0,1fr)}.side{position:static;grid-row:1}.dial{max-width:190px}.dial .num{font-size:48px}.prompter{max-height:none}}
+</style>
+<main class="band"><div class="wrap stage">
+  <div>
+    <div class="prompter" id="prompter"><p class="script" id="script"></p></div>
+    <div id="editBox" hidden style="margin-top:14px">
+      <textarea id="ta" aria-label="Your own paragraph"></textarea>
+      <div class="row" style="margin-top:8px"><button id="useTxt">Use this text</button><button id="cancelTxt">Cancel</button></div>
+    </div>
+  </div>
+  <aside class="side">
+    <div class="dial"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" fill="none" stroke="var(--line)" stroke-width="10"/><circle id="arc" cx="60" cy="60" r="52" fill="none" stroke="var(--red)" stroke-width="10" stroke-linecap="round" stroke-dasharray="326.7" stroke-dashoffset="0"/></svg>
+      <div class="c"><span class="num" id="clock">60</span><small id="clockL">seconds</small></div></div>
+    <div class="ctrl">
+      <button class="go" id="go">Start reading</button>
+      <div class="row"><select id="preset" aria-label="Script"></select><button id="edit">Paste my own</button></div>
+      <p class="live" id="live">Live transcript appears here while you read.</p>
+      <p class="note" id="mode"></p>
+    </div>
+  </aside>
+</div></main>
+
+<style>
+.res{background:var(--blush);display:none}
+.res.show{display:block}
+.res .grid{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px 40px;align-items:center}
+.big{font-size:clamp(72px,11vw,128px);font-weight:800;line-height:.9;color:var(--red)}
+.big small{font-size:22px;color:var(--ink);margin-left:6px}
+.res h2{font-size:28px;margin:0 0 6px;line-height:1.1}
+.facts{display:flex;flex-wrap:wrap;gap:8px 24px;margin:10px 0;color:var(--mute);font-size:15px}
+.facts b{color:var(--ink);font-family:Archivo,sans-serif;white-space:nowrap}
+.scale{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:14px;font-size:13px}
+.scale div{padding:8px 6px;border-radius:6px;background:var(--bg);text-align:center;line-height:1.25}
+.recbox{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-top:16px}.recbox audio{flex:1 1 260px;max-width:100%}.dl{color:var(--red);font-weight:700}
+.scale div.hit{background:var(--red);color:#fff;font-weight:700}
+@media(max-width:600px){.res .grid{grid-template-columns:minmax(0,1fr)}.scale{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<section class="band res" id="res"><div class="wrap grid">
+  <div class="big num"><span id="wpm">0</span><small>wpm</small></div>
+  <div>
+    <h2 id="verdict"></h2>
+    <div class="facts" id="facts"></div>
+    <p class="note" id="fix">Not quite right? Tap the last word you actually said in the script above and the count updates.</p>
+    <div class="scale" id="scale"></div>
+    <div class="recbox" id="rec"></div>
+  </div>
+</div></section>
+
+<style>
+.hist h2{font-size:22px;margin:0 0 10px}
+table{border-collapse:collapse;width:100%;max-width:640px}
+td,th{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left}
+td.n,th.n{text-align:right;font-family:Archivo,sans-serif;white-space:nowrap}
+.hist .row{max-width:640px;margin-top:10px}
+</style>
+<section class="band hist"><div class="wrap">
+  <h2>Your runs</h2>
+  <table><thead><tr><th>When</th><th>Script</th><th class="n">Time</th><th class="n">Words</th><th class="n">WPM</th></tr></thead><tbody id="hist"></tbody></table>
+  <div class="row"><button id="clear" style="flex:0 0 auto">Clear history</button></div>
+</div></section>
+
+<script>
+{
+const PRESETS=[
+ {name:"The lighthouse keeper",text:"Every evening at six, the lighthouse keeper climbed the one hundred and twelve steps to the lamp room. She carried a thermos of tea, a small notebook, and a cloth for the glass. The lamp no longer needed her, strictly speaking. It turned on by itself, measured the fog by itself, and even sent a message to the mainland when a bulb began to fail. But she liked to watch the beam sweep across the water, catching the white tops of the waves and the dark shapes of fishing boats heading home. In her notebook she wrote down what she saw: the color of the sky, the direction of the wind, the number of gulls on the rail. Nobody had asked her to keep these notes, and nobody would ever read them. Still, after thirty years, the pages had become a kind of map of time. She could open any book and know exactly how a Tuesday in March had felt, eleven years ago, from the top of the tower. In winter the storms came in long and grey, and some nights the spray reached all the way up to the gallery. On those nights she did not write much. She sat close to the warm glass, listened to the wind pull at the door below, and counted the seconds between each turn of the light. In the morning the sea would be flat and tired, and she would walk down to the rocks to see what the storm had left behind: a coil of rope, a broken crate, once a single red boot. She kept those things too, on a shelf by the stairs, each one with a date written on a paper tag. When people asked whether she was lonely, she would laugh and point at the sea. How could anyone be lonely, she said, with that much company to look after?"},
+ {name:"Morning market",text:"The market opens before the sun is fully up, and by seven o'clock the street is already crowded. Farmers unload crates of apples, peppers, and bright green bunches of herbs from the backs of their trucks. A baker sets out round loaves that are still warm enough to fog the plastic covers. Near the corner, a man sells coffee from a cart and knows most of his customers by name and by order. Children weave between the stalls while their parents compare the price of tomatoes and argue, gently, about what to cook for dinner. The best part of the market is not the food, though the food is very good. It is the conversation. People who would pass each other silently on any other day stop to talk about the weather, the traffic, or the strange shape of a squash. An old woman at the flower stall wraps every bouquet in yesterday's newspaper and refuses to sell anything that will not last the week. Two brothers who grow mushrooms in a cellar across town take turns explaining, to anyone who will listen, why the brown ones taste better than the white. A musician plays the same four songs on a worn guitar, and nobody seems to mind, because by now the songs have become part of the place, like the striped awnings and the hand-painted signs. Regulars drop a coin in his case on the way in and nod to him on the way out. By noon the crowd thins, the trucks are reloaded, and the street returns to its ordinary weekday quiet. Only a few crushed leaves and the smell of fresh bread remain, waiting for the market to return next Saturday morning."}
+];
+const BANDS=[[0,110,"Slow","under 110"],[110,140,"Measured","110–139"],[140,170,"Conversational","140–169"],[170,200,"Brisk","170–199"],[200,1e9,"Fast","200+"]];
+const VERDICT={Slow:"A slow, deliberate pace",Measured:"A measured, presentation pace",Conversational:"A natural conversational pace",Brisk:"A brisk, energetic pace",Fast:"A fast pace"};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const norm=s=>s.toLowerCase().replace(/[’']/g,"").replace(/[^a-z0-9]+/g,"");
+const LEN=60, CIRC=326.7;
+let st={}; try{st=JSON.parse(localStorage.getItem("srt")||"{}")}catch(e){}
+st.hist=st.hist||[]; st.preset=st.preset??0;
+const save=()=>{try{localStorage.setItem("srt",JSON.stringify(st))}catch(e){}};
+let words=[],keys=[],running=false,listening=false,counting=false,cdId=0,t0=0,raf=0,finalTxt="",partial="",pos=0,dict=null,last=null,picking=false,scriptName="";
+
+function loadScript(text,name){
+  scriptName=name; words=text.trim().split(/\s+/); keys=words.map(norm);
+  $("script").innerHTML=words.map((w,i)=>`<span class="w" data-i="${i}" tabindex="-1">${esc(w)}</span>`).join(" ");
+  pos=0; paint();
+}
+function renderPresets(){
+  const opts=PRESETS.map((p,i)=>`<option value="${i}">${esc(p.name)}</option>`);
+  if(st.custom) opts.push(`<option value="c">My paragraph</option>`);
+  $("preset").innerHTML=opts.join("");
+  $("preset").value=String(st.preset);
+  if($("preset").value!==String(st.preset)){st.preset=0;$("preset").value="0"}
+  applyPreset();
+}
+function applyPreset(){
+  if(st.preset==="c"&&st.custom) loadScript(st.custom,"My paragraph");
+  else {const p=PRESETS[+st.preset]||PRESETS[0]; loadScript(p.text,p.name)}
+}
+function paint(){
+  const spans=$("script").children;
+  for(let i=0;i<spans.length;i++){spans[i].classList.toggle("done",i<pos);spans[i].classList.toggle("cur",running&&i===pos)}
+  if(running&&spans[pos]){const p=$("prompter"),s=spans[pos];const top=s.offsetTop-p.offsetTop;if(top>p.scrollTop+p.clientHeight*.55||top<p.scrollTop)p.scrollTo({top:top-p.clientHeight*.3,behavior:"smooth"})}
+}
+function spokenWords(){return (finalTxt+" "+partial).split(/\s+/).map(norm).filter(Boolean)}
+function align(){
+  let p=0;
+  for(const w of spokenWords()){for(let j=p;j<Math.min(p+8,keys.length);j++){if(keys[j]===w){p=j+1;break}}}
+  pos=p; paint();
+  $("live").textContent=(finalTxt+" "+partial).trim().split(/\s+/).slice(-14).join(" ")||"Listening…";
+  if(pos>=keys.length&&running) finish();
+}
+function tick(){
+  const el=(performance.now()-t0)/1000, left=Math.max(0,LEN-el);
+  $("clock").textContent=Math.ceil(left);
+  $("arc").setAttribute("stroke-dashoffset",(CIRC*(el/LEN)).toFixed(1));
+  if(left<=0){finish();return}
+  raf=requestAnimationFrame(tick);
+}
+function setAir(on){$("air").classList.toggle("on",on);$("airT").textContent=on?"On air":"Off air"}
+function lockPicker(on){$("preset").disabled=on;$("edit").disabled=on}
+async function start(){
+  $("go").disabled=true;
+  try{await dict.start()}catch(e){$("go").disabled=false;$("mode").textContent="Couldn't use the microphone ("+(e.name||e)+"). Allow it from the icon in the address bar and press Start again.";return}
+  $("go").disabled=false;
+  finalTxt="";partial="";pos=0;last=null;picking=false;$("script").classList.remove("pick");
+  [...$("script").children].forEach(s=>s.classList.remove("end"));
+  $("res").classList.remove("show");$("prompter").scrollTo({top:0});paint();lockPicker(true);
+  // 3-2-1 countdown. Speech recognition is already warming up; its results are ignored until `listening`.
+  const id=++cdId;counting=true;
+  $("go").textContent="Cancel";$("airT").textContent="Stand by";$("live").textContent="Get ready…";
+  $("clockL").textContent="get ready";$("clock").classList.add("cd");$("arc").setAttribute("stroke-dashoffset","0");
+  for(const n of [3,2,1]){
+    $("clock").textContent=n;
+    await new Promise(r=>setTimeout(r,1000));
+    if(id!==cdId)return;
+  }
+  counting=false;$("clock").classList.remove("cd");$("clockL").textContent="seconds";$("clock").textContent=LEN;
+  dict.begin();
+  running=true;listening=true;t0=performance.now();setAir(true);
+  $("go").textContent="Stop early";
+  $("live").textContent="Listening…";
+  raf=requestAnimationFrame(tick);
+}
+function cancelCount(){
+  cdId++;counting=false;dict.cancel();lockPicker(false);
+  $("clock").classList.remove("cd");$("clock").textContent=LEN;$("clockL").textContent="seconds";
+  $("go").textContent="Start reading";$("airT").textContent="Off air";$("live").textContent="Cancelled. Press Start when you're ready.";
+}
+async function finish(){
+  if(!running)return; running=false;cancelAnimationFrame(raf);setAir(false);lockPicker(false);
+  const secs=Math.min(LEN,(performance.now()-t0)/1000);
+  $("go").textContent="Start again";$("clock").textContent="0";
+  if(dict){try{await dict.stop()}catch(e){} listening=false; align();}
+  const spoken=spokenWords().length;
+  last={secs,spoken,pos,manual:!dict||spoken===0,script:scriptName,when:new Date().toISOString()};
+  if(last.manual&&pos===0){last.pos=null}
+  st.hist.unshift(last);st.hist=st.hist.slice(0,30);save();
+  picking=true;$("script").classList.add("pick");paint();showResult();
+}
+function wordsFor(r){return r.manual?(r.pos||0):Math.max(r.spoken,0)}
+function showResult(){
+  const r=last,w=wordsFor(r),wpm=r.secs>0?Math.round(w/r.secs*60):0;
+  r.wpm=wpm;save();
+  $("res").classList.add("show");
+  if(r.manual&&!r.pos){$("wpm").textContent="—";$("verdict").textContent="Tap the last word you read";$("facts").innerHTML=`<span>Time <b>${r.secs.toFixed(1)} s</b></span>`;$("scale").innerHTML="";$("fix").textContent="Tap the word in the script where you stopped and your rate appears here.";renderHist();$("res").scrollIntoView({behavior:"smooth",block:"nearest"});return}
+  const band=BANDS.find(b=>wpm>=b[0]&&wpm<b[1]);
+  $("wpm").textContent=wpm;$("verdict").textContent=VERDICT[band[2]];
+  $("facts").innerHTML=`<span>Words counted <b>${w}</b></span><span>Time <b>${r.secs.toFixed(1)} s</b></span>`+(r.manual?`<span>Method <b>last word tapped</b></span>`:`<span>Reached word <b>${r.pos} of ${words.length}</b></span><span>Method <b>live transcript</b></span>`);
+  $("scale").innerHTML=BANDS.map(b=>`<div class="${b===band?"hit":""}">${b[2]}<br>${b[3]}</div>`).join("");
+  $("fix").textContent="Not quite right? Tap the last word you actually said in the script above and the count updates.";
+  renderHist();
+}
+function renderHist(){
+  $("hist").innerHTML=st.hist.length?st.hist.map(r=>{const d=new Date(r.when);return `<tr><td>${esc(d.toLocaleDateString(undefined,{month:"short",day:"numeric"}))} ${esc(d.toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"}))}</td><td>${esc(r.script||"")}</td><td class="n">${(+r.secs).toFixed(0)} s</td><td class="n">${wordsFor(r)}</td><td class="n">${r.wpm!=null&&(!r.manual||r.pos)?r.wpm:"—"}</td></tr>`}).join(""):`<tr><td colspan="5" style="color:var(--mute)">No runs yet. Your results will be listed here.</td></tr>`;
+}
+$("script").addEventListener("click",e=>{
+  const s=e.target.closest(".w");if(!s||!picking||!last)return;
+  const i=+s.dataset.i;last.pos=i+1;last.manual=true;pos=i+1;
+  [...$("script").children].forEach(x=>x.classList.remove("end"));s.classList.add("end");
+  paint();showResult();
+});
+$("go").addEventListener("click",()=>running?finish():counting?cancelCount():start());
+$("preset").addEventListener("change",e=>{st.preset=e.target.value==="c"?"c":+e.target.value;save();applyPreset();$("res").classList.remove("show")});
+$("edit").addEventListener("click",()=>{$("ta").value=st.custom||"";$("editBox").hidden=false;$("ta").focus()});
+$("cancelTxt").addEventListener("click",()=>{$("editBox").hidden=true});
+$("useTxt").addEventListener("click",()=>{const v=$("ta").value.trim();if(!v)return;st.custom=v;st.preset="c";save();$("editBox").hidden=true;renderPresets()});
+$("clear").addEventListener("click",()=>{st.hist=[];save();renderHist()});
+$("mode").textContent=location.protocol==="file:"
+  ?"Opened as a file, so Chrome will keep asking for the microphone. For it to remember your choice, close this tab and double-click start.cmd in the same folder."
+  :"Press Start. Chrome asks for the microphone, then a 3-2-1 countdown starts the clock.";
+renderPresets();renderHist();
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let rec=null,mr=null,chunks=[],stream=null,cbP=null,cbF=null,want=false,audioURL=null,useTrack=true;
+// Newer Chrome lets speech recognition listen to a track the page already has, which can spare
+// a second mic prompt. Older browsers ignore the argument; if it is refused, start it the old way.
+function startRec(){
+  const track=useTrack&&stream&&stream.getAudioTracks()[0];
+  if(track){try{rec.start(track);return}catch(err){useTrack=false}}
+  try{rec.start()}catch(e){}
+}
+function showAudio(blob){
+  if(audioURL)URL.revokeObjectURL(audioURL);audioURL=URL.createObjectURL(blob);
+  const ext=(blob.type.split("/")[1]||"webm").split(";")[0];
+  $("rec").innerHTML=`<audio controls src="${audioURL}"></audio><a class="dl" href="${audioURL}" download="speaking-rate-${Date.now()}.${ext}">Download recording</a>`;
+}
+dict={
+  onPartial:f=>{cbP=f},onFinal:f=>{cbF=f},onState(){},
+  async start(){
+    // Gets the mic and starts speech recognition (so it is warm by the end of the countdown).
+    // The recorder waits for begin(), so the recording starts with the clock.
+    // The mic stays open until the tab closes, so Chrome only asks for it on the first run.
+    if(!stream||!stream.getAudioTracks().some(t=>t.readyState==="live"))
+      stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    chunks=[];mr=new MediaRecorder(stream);mr.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+    if(SR){
+      want=true;rec=new SR();rec.continuous=true;rec.interimResults=true;rec.lang=navigator.language||"en-US";
+      rec.onresult=e=>{let p="";for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal)cbF&&cbF({text:r[0].transcript});else p+=r[0].transcript}cbP&&cbP({text:p})};
+      rec.onerror=e=>{if(e.error==="no-speech"||e.error==="aborted")return;
+        if(useTrack){useTrack=false;return} // onend restarts it without the track
+        {want=false;$("mode").textContent="Live transcript stopped ("+e.error+"). Recording continues; tap your last word at the end."}};
+      rec.onend=()=>{if(want)startRec()};
+      startRec();
+    }
+  },
+  begin(){if(mr&&mr.state==="inactive")mr.start()},
+  cancel(){
+    want=false;
+    if(rec){rec.onresult=null;try{rec.abort()}catch(e){}}
+    if(mr&&mr.state!=="inactive"){mr.onstop=null;try{mr.stop()}catch(e){}}
+  },
+  stop(){
+    want=false;
+    return new Promise(res=>{
+      if(rec)try{rec.stop()}catch(e){}
+      if(!mr||mr.state==="inactive"){res();return}
+      mr.onstop=()=>{showAudio(new Blob(chunks,{type:mr.mimeType||"audio/webm"}));setTimeout(res,700)};
+      mr.stop();
+    });
+  }
+};
+if(!SR)$("mode").textContent="This browser records audio but has no live transcript. When time is up, tap the last word you read.";
+// Feed recognition results into the transcript. `listening` stays true through finish()'s
+// short wait for trailing results, then goes false so late results can't change a finished run.
+dict.onPartial(r=>{if(!listening)return;partial=r.text;align()});
+dict.onFinal(r=>{if(!listening)return;finalTxt+=" "+r.text;partial="";align()});
+}
+</script>
+</body>
+</html>
